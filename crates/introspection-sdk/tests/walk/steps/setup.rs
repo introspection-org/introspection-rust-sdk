@@ -743,10 +743,10 @@ pub async fn recipe(w: &mut Walk) {
     // The slug ends in the first 12 characters of the template repository's
     // commit, which moves with that repository; the text before it is pinned.
     let slug = recipe.slug.replace(&head[..12], "[sha]");
-    // What the recipe's description, agents and issue providers are follows
-    // the template repository, and a server that predates the last two sends
-    // neither.
-    assert_stable!(without(&recipe, &["agents", "issue_providers"]), { ".slug" => slug, ".description" => "[template's]" }, @r#"
+    // What the recipe's description, agents, issue providers and training
+    // specs are follows the template repository, and a server that predates
+    // the last three sends none of them.
+    assert_stable!(without(&recipe, &["agents", "issue_providers", "training_specs"]), { ".slug" => slug, ".description" => "[template's]" }, @r#"
     {
       "created_at": "[timestamp]",
       "created_by_member_id": "[uuid]",
