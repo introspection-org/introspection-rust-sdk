@@ -3,9 +3,8 @@
 //! not seen reads as `Other`.
 
 use introspection_sdk::{
-    Recipe, RecipeTrainingProvider, RecipeTrainingSpec, RecipeValidation,
-    RecipeValidationDiagnostic, RecipeValidationSeverity, RecipeValidationSpan,
-    RecipeValidationStatus,
+    Recipe, RecipeTrainingSpec, RecipeValidation, RecipeValidationDiagnostic,
+    RecipeValidationSeverity, RecipeValidationSpan, RecipeValidationStatus, TrainingProvider,
 };
 use serde_json::{json, Value};
 
@@ -182,7 +181,7 @@ fn training_specs_decode_and_round_trip() {
                     path: "training/prompt-router.yaml".into(),
                     name: "prompt-router".into(),
                     agent: Some("router".into()),
-                    provider: Some(RecipeTrainingProvider::Fireworks),
+                    provider: Some(TrainingProvider::Fireworks),
                     base_model: Some("accounts/fireworks/models/qwen3-8b".into()),
                     method: Some("sft".into()),
                     datasets: vec!["datasets/routes.jsonl".into()],
@@ -217,7 +216,7 @@ fn a_training_spec_without_lists_or_nulls_and_a_new_provider_decodes() {
     .unwrap();
     assert_eq!(
         spec.provider,
-        Some(RecipeTrainingProvider::Unknown(json!("modal")))
+        Some(TrainingProvider::Unknown(json!("modal")))
     );
     assert!(spec.datasets.is_empty() && spec.exclude.is_empty());
     assert_eq!(
@@ -230,6 +229,6 @@ fn a_training_spec_without_lists_or_nulls_and_a_new_provider_decodes() {
             "exclude": []
         })
     );
-    let tinker: RecipeTrainingProvider = serde_json::from_value(json!("tinker")).unwrap();
-    assert_eq!(tinker, RecipeTrainingProvider::Tinker);
+    let tinker: TrainingProvider = serde_json::from_value(json!("tinker")).unwrap();
+    assert_eq!(tinker, TrainingProvider::Tinker);
 }

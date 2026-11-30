@@ -6,7 +6,9 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use introspection_sdk::api::{HttpClient, HttpConfig};
-use introspection_sdk::{EndpointKind, EndpointListParams, Endpoints, PaginationParams};
+use introspection_sdk::{
+    EndpointKind, EndpointListParams, Endpoints, PaginationParams, TrainingProvider,
+};
 use serde_json::json;
 use uuid::Uuid;
 use wiremock::matchers::{method, path, query_param, query_param_is_missing};
@@ -107,6 +109,49 @@ async fn list_finds_the_mcp_binding_for_a_server() {
     assert_eq!(endpoint.metadata.other["region"], "eu");
     assert_eq!(endpoint.header_names, vec!["X-Api-Key".to_string()]);
     assert!(endpoint.runtime_id.is_none() && endpoint.runtime_group_id.is_none());
+}
+
+/// Under `strict-schema` (CI's `--all-features`) the list fails on any field
+/// `Endpoint` does not model, so this pins `training_provider` as modelled.
+#[tokio::test]
+async fn a_training_endpoint_names_its_provider() {
+    let server = MockServer::start().await;
+    let mut training = endpoint_json();
+    training["name"] = json!("fireworks");
+    training["host"] = json!("api.fireworks.ai");
+    training["base_url"] = json!(null);
+    training["kind"] = json!("training");
+    training["metadata"] = json!({});
+    training["training_provider"] = json!("fireworks");
+    let mut api = endpoint_json();
+    api["kind"] = json!("api");
+    api["training_provider"] = json!(null);
+    Mock::given(method("GET"))
+        .and(path("/v1/endpoints"))
+        .respond_with(ResponseTemplate::new(200).set_body_json(json!({
+            "records": [training, api],
+            "count": 2,
+            "next": null,
+        })))
+        .mount(&server)
+        .await;
+
+    let page = Endpoints::new(build_http(&server))
+        .list(&EndpointListParams::default())
+        .next_page()
+        .await
+        .unwrap()
+        .unwrap();
+
+    let kinds: Vec<_> = page.records.iter().map(|e| e.kind.clone()).collect();
+    assert_eq!(kinds, vec![EndpointKind::Training, EndpointKind::Api]);
+    assert_eq!(EndpointKind::Training.as_str(), "training");
+    let providers: Vec<_> = page
+        .records
+        .iter()
+        .map(|e| e.training_provider.clone())
+        .collect();
+    assert_eq!(providers, vec![Some(TrainingProvider::Fireworks), None]);
 }
 
 #[tokio::test]

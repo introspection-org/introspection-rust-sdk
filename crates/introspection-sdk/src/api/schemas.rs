@@ -1036,7 +1036,7 @@ pub struct RecipeTrainingSpec {
     #[serde(default)]
     pub agent: Option<String>,
     #[serde(default)]
-    pub provider: Option<RecipeTrainingProvider>,
+    pub provider: Option<TrainingProvider>,
     #[serde(default)]
     pub base_model: Option<String>,
     #[serde(default)]
@@ -1045,17 +1045,6 @@ pub struct RecipeTrainingSpec {
     pub datasets: Vec<String>,
     #[serde(default)]
     pub exclude: Vec<String>,
-}
-
-/// Where a [`RecipeTrainingSpec`] trains.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(rename_all = "snake_case")]
-pub enum RecipeTrainingProvider {
-    Fireworks,
-    Tinker,
-    /// A provider this SDK build does not know, as the server sent it.
-    #[serde(untagged)]
-    Unknown(serde_json::Value),
 }
 
 /// Where a Recipe's check stands. `pending` and `failed` may be retried
@@ -3883,14 +3872,29 @@ pub struct MemberUpdateParams {
 
 // ----- endpoints (CP) --------------------------------------------------------
 
-/// What an [`Endpoint`] binds: a model provider, a plain upstream API, or an
-/// MCP server. `Other` keeps a binding readable when the CP reports a kind
+/// A model-training provider, as a [`RecipeTrainingSpec`] or a training
+/// endpoint's host ([`Endpoint::training_provider`]) names it.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum TrainingProvider {
+    Fireworks,
+    Tinker,
+    /// A provider this SDK build does not know, as the server sent it.
+    #[serde(untagged)]
+    Unknown(serde_json::Value),
+}
+
+/// What an [`Endpoint`] binds: a model provider, a plain upstream API, an
+/// MCP server, or a model-training provider's key. `Other` keeps a binding readable when the CP reports a kind
 /// this SDK predates.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum EndpointKind {
     Llm,
     Api,
     Mcp,
+    /// A model-training provider's key, for the training sandbox; no runtime
+    /// session binds it.
+    Training,
     /// Forward-compatible escape hatch.
     Other(String),
 }
@@ -3902,6 +3906,7 @@ impl EndpointKind {
             Self::Llm => "llm",
             Self::Api => "api",
             Self::Mcp => "mcp",
+            Self::Training => "training",
             Self::Other(s) => s,
         }
     }
@@ -3913,6 +3918,7 @@ impl From<&str> for EndpointKind {
             "llm" => Self::Llm,
             "api" => Self::Api,
             "mcp" => Self::Mcp,
+            "training" => Self::Training,
             other => Self::Other(other.to_string()),
         }
     }
@@ -4007,6 +4013,10 @@ pub struct Endpoint {
     /// other kinds.
     #[serde(default)]
     pub mcp_check: Option<EndpointMcpCheck>,
+    /// The training provider a `training` or `llm` endpoint's host names, so
+    /// one key trains and serves; `None` otherwise.
+    #[serde(default)]
+    pub training_provider: Option<TrainingProvider>,
     pub created_by_member_id: Uuid,
     pub created_at: String,
     pub updated_at: String,

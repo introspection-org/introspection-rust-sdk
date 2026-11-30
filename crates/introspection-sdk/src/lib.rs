@@ -172,8 +172,8 @@ pub use api::{
     ObservationSynthesisTriggerResult, OrderTerm, Organization, Paginated, PaginationParams,
     Paginator, PasskeyRequirement, PatternAssignmentEvent, PatternAssignmentPayload, PatternEvent,
     PatternPayload, PolicyEntity, Project, ProjectCreateParams, ProjectListParams, ProjectSelector,
-    ProjectUpdateParams, Recipe, RecipeListParams, RecipeTrainingProvider, RecipeTrainingSpec,
-    RecipeValidation, RecipeValidationDiagnostic, RecipeValidationSeverity, RecipeValidationSpan,
+    ProjectUpdateParams, Recipe, RecipeListParams, RecipeTrainingSpec, RecipeValidation,
+    RecipeValidationDiagnostic, RecipeValidationSeverity, RecipeValidationSpan,
     RecipeValidationStatus, RemotesConnectDocs, Repository, RepositoryAccessGrant,
     RepositoryAccessParams, RepositoryBranch, RepositoryBranchSort, RepositoryCommit,
     RepositoryCommitDetail, RepositoryCommitFile, RepositoryCommitFileStatus,
@@ -196,11 +196,11 @@ pub use api::{
     TaskCommandSpec, TaskCommandStatus, TaskCommands, TaskCreate, TaskCreateResponse, TaskFileRef,
     TaskKind, TaskListParams, TaskPrompt, TaskRepoRequest, TaskRun, TaskRunCreate, TaskRunKind,
     TaskRunResponse, TaskRunResume, TaskRuns, TaskStatus, TaskUpdate, Tasks,
-    TelemetryGoalComponent, TimeDimension, TokenCount, TokenCreateParams, Trajectory, TypedEvent,
-    UploadSource, Variable, VariableCreateParams, VariableKind, VariableUpdateParams,
-    WebhookSecret, WebhookSecretCreated, WebhookSecretStatus, WebhookSecretType,
-    WsAuthenticationDocs, WsFrameDocs, WsMessageProtocolDocs, MAX_COMMAND_WAIT_SECONDS,
-    ROUTINE_PARAMETERS_FILE_NAME, WEBHOOK_CONNECTOR_PROVIDER,
+    TelemetryGoalComponent, TimeDimension, TokenCount, TokenCreateParams, TrainingProvider,
+    Trajectory, TypedEvent, UploadSource, Variable, VariableCreateParams, VariableKind,
+    VariableUpdateParams, WebhookSecret, WebhookSecretCreated, WebhookSecretStatus,
+    WebhookSecretType, WsAuthenticationDocs, WsFrameDocs, WsMessageProtocolDocs,
+    MAX_COMMAND_WAIT_SECONDS, ROUTINE_PARAMETERS_FILE_NAME, WEBHOOK_CONNECTOR_PROVIDER,
 };
 // jscpd:ignore-end
 #[cfg(feature = "arrow")]
