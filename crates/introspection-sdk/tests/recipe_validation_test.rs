@@ -3,8 +3,9 @@
 //! not seen reads as `Other`.
 
 use introspection_sdk::{
-    Recipe, RecipeValidation, RecipeValidationDiagnostic, RecipeValidationSeverity,
-    RecipeValidationSpan, RecipeValidationStatus,
+    Recipe, RecipeTrainingProvider, RecipeTrainingSpec, RecipeValidation,
+    RecipeValidationDiagnostic, RecipeValidationSeverity, RecipeValidationSpan,
+    RecipeValidationStatus,
 };
 use serde_json::{json, Value};
 
@@ -147,4 +148,88 @@ fn an_unchecked_recipe_has_no_agents() {
     let decoded: Recipe = serde_json::from_value(body).unwrap();
     assert!(decoded.agents.is_none());
     assert!(decoded.issue_providers.is_none());
+    assert!(decoded.training_specs.is_none());
+}
+
+#[test]
+fn training_specs_decode_and_round_trip() {
+    let mut body = recipe(json!({"status": "valid", "diagnostics": []}));
+    body["training_specs"] = json!([
+        {
+            "path": "training/prompt-router.yaml",
+            "name": "prompt-router",
+            "agent": "router",
+            "provider": "fireworks",
+            "base_model": "accounts/fireworks/models/qwen3-8b",
+            "method": "sft",
+            "datasets": ["datasets/routes.jsonl"],
+            "exclude": ["datasets/held-out.jsonl"]
+        },
+        {
+            "path": "training/minimal.yaml",
+            "name": "minimal",
+            "datasets": [],
+            "exclude": []
+        }
+    ]);
+
+    let decoded: Recipe = serde_json::from_value(body.clone()).unwrap();
+    assert_eq!(
+        decoded.training_specs.as_deref(),
+        Some(
+            &[
+                RecipeTrainingSpec {
+                    path: "training/prompt-router.yaml".into(),
+                    name: "prompt-router".into(),
+                    agent: Some("router".into()),
+                    provider: Some(RecipeTrainingProvider::Fireworks),
+                    base_model: Some("accounts/fireworks/models/qwen3-8b".into()),
+                    method: Some("sft".into()),
+                    datasets: vec!["datasets/routes.jsonl".into()],
+                    exclude: vec!["datasets/held-out.jsonl".into()],
+                },
+                RecipeTrainingSpec {
+                    path: "training/minimal.yaml".into(),
+                    name: "minimal".into(),
+                    agent: None,
+                    provider: None,
+                    base_model: None,
+                    method: None,
+                    datasets: vec![],
+                    exclude: vec![],
+                },
+            ][..]
+        )
+    );
+    assert_eq!(serde_json::to_value(&decoded).unwrap(), body);
+}
+
+#[test]
+fn a_training_spec_without_lists_or_nulls_and_a_new_provider_decodes() {
+    let spec: RecipeTrainingSpec = serde_json::from_value(json!({
+        "path": "training/x.yaml",
+        "name": "x",
+        "agent": null,
+        "provider": "modal",
+        "base_model": null,
+        "method": null
+    }))
+    .unwrap();
+    assert_eq!(
+        spec.provider,
+        Some(RecipeTrainingProvider::Unknown(json!("modal")))
+    );
+    assert!(spec.datasets.is_empty() && spec.exclude.is_empty());
+    assert_eq!(
+        serde_json::to_value(&spec).unwrap(),
+        json!({
+            "path": "training/x.yaml",
+            "name": "x",
+            "provider": "modal",
+            "datasets": [],
+            "exclude": []
+        })
+    );
+    let tinker: RecipeTrainingProvider = serde_json::from_value(json!("tinker")).unwrap();
+    assert_eq!(tinker, RecipeTrainingProvider::Tinker);
 }

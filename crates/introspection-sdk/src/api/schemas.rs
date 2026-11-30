@@ -1016,9 +1016,46 @@ pub struct Recipe {
     /// The issue providers the recipe declares.
     #[serde(default)]
     pub issue_providers: Option<Vec<String>>,
+    /// The training specs this version defines, from `training/<name>.yaml`.
+    /// `None` until checked.
+    #[serde(default)]
+    pub training_specs: Option<Vec<RecipeTrainingSpec>>,
     pub created_by_member_id: Uuid,
     pub created_at: String,
     pub updated_at: String,
+}
+
+/// One training spec a Recipe version defines ([`Recipe::training_specs`]).
+#[serde_with::skip_serializing_none]
+#[derive(Debug, Clone, PartialEq, Deserialize, Serialize)]
+pub struct RecipeTrainingSpec {
+    /// The spec's file in the recipe, such as `training/prompt-router.yaml`.
+    pub path: String,
+    pub name: String,
+    /// The agent the spec trains, from `agents/<name>.yaml`.
+    #[serde(default)]
+    pub agent: Option<String>,
+    #[serde(default)]
+    pub provider: Option<RecipeTrainingProvider>,
+    #[serde(default)]
+    pub base_model: Option<String>,
+    #[serde(default)]
+    pub method: Option<String>,
+    #[serde(default)]
+    pub datasets: Vec<String>,
+    #[serde(default)]
+    pub exclude: Vec<String>,
+}
+
+/// Where a [`RecipeTrainingSpec`] trains.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum RecipeTrainingProvider {
+    Fireworks,
+    Tinker,
+    /// A provider this SDK build does not know, as the server sent it.
+    #[serde(untagged)]
+    Unknown(serde_json::Value),
 }
 
 /// Where a Recipe's check stands. `pending` and `failed` may be retried
