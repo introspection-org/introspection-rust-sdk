@@ -1,5 +1,16 @@
 # Changelog
 
+## [0.58.0](https://github.com/introspection-org/introspection-rust-sdk/compare/v0.57.0...v0.58.0) (2026-11-30)
+
+
+### ⚠ BREAKING CHANGES
+
+* model the Recipe's training_specs ([#272](https://github.com/introspection-org/introspection-rust-sdk/issues/272))
+
+### Features
+
+* model the Recipe's training_specs ([#272](https://github.com/introspection-org/introspection-rust-sdk/issues/272)) ([71858c9](https://github.com/introspection-org/introspection-rust-sdk/commit/71858c9f15560cf77c4269eff006fbbc0053c0ee))
+
 ## [0.57.0](https://github.com/introspection-org/introspection-rust-sdk/compare/v0.56.0...v0.57.0) (2026-11-25)
 
 
