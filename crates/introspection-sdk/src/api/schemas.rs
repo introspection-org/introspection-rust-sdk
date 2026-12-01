@@ -3883,14 +3883,16 @@ pub struct MemberUpdateParams {
 
 // ----- endpoints (CP) --------------------------------------------------------
 
-/// What an [`Endpoint`] binds: a model provider, a plain upstream API, or an
-/// MCP server. `Other` keeps a binding readable when the CP reports a kind
-/// this SDK predates.
+/// What an [`Endpoint`] binds: a model provider, a plain upstream API, an
+/// MCP server, or a training provider's key. `Other` keeps a binding readable
+/// when the CP reports a kind this SDK predates.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum EndpointKind {
     Llm,
     Api,
     Mcp,
+    /// Trains only; an `llm` endpoint on a training provider's host trains too.
+    Training,
     /// Forward-compatible escape hatch.
     Other(String),
 }
@@ -3902,6 +3904,7 @@ impl EndpointKind {
             Self::Llm => "llm",
             Self::Api => "api",
             Self::Mcp => "mcp",
+            Self::Training => "training",
             Self::Other(s) => s,
         }
     }
@@ -3913,6 +3916,7 @@ impl From<&str> for EndpointKind {
             "llm" => Self::Llm,
             "api" => Self::Api,
             "mcp" => Self::Mcp,
+            "training" => Self::Training,
             other => Self::Other(other.to_string()),
         }
     }
@@ -4007,6 +4011,10 @@ pub struct Endpoint {
     /// other kinds.
     #[serde(default)]
     pub mcp_check: Option<EndpointMcpCheck>,
+    /// The provider a `training` or `llm` endpoint's host trains on; `None`
+    /// for a host no training provider serves.
+    #[serde(default)]
+    pub training_provider: Option<RecipeTrainingProvider>,
     pub created_by_member_id: Uuid,
     pub created_at: String,
     pub updated_at: String,

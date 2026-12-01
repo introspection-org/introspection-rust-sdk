@@ -6,7 +6,9 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use introspection_sdk::api::{HttpClient, HttpConfig};
-use introspection_sdk::{EndpointKind, EndpointListParams, Endpoints, PaginationParams};
+use introspection_sdk::{
+    EndpointKind, EndpointListParams, Endpoints, PaginationParams, RecipeTrainingProvider,
+};
 use serde_json::json;
 use uuid::Uuid;
 use wiremock::matchers::{method, path, query_param, query_param_is_missing};
@@ -156,4 +158,38 @@ fn a_null_page_of_records_reads_as_empty() {
     let page: introspection_sdk::Paginated<introspection_sdk::Endpoint> =
         serde_json::from_value(json!({"records": [endpoint_json()], "count": 1})).unwrap();
     assert_eq!(page.records.len(), 1);
+}
+
+#[tokio::test]
+async fn a_training_endpoint_names_its_kind_and_provider() {
+    let server = MockServer::start().await;
+    let mut training = endpoint_json();
+    training["kind"] = json!("training");
+    training["host"] = json!("api.fireworks.ai");
+    training["training_provider"] = json!("fireworks");
+    let mut mcp = endpoint_json();
+    mcp["training_provider"] = json!(null);
+    Mock::given(method("GET"))
+        .and(path("/v1/endpoints"))
+        .respond_with(ResponseTemplate::new(200).set_body_json(json!({
+            "records": [training, mcp],
+            "count": 2,
+            "next": null,
+        })))
+        .mount(&server)
+        .await;
+
+    let page = Endpoints::new(build_http(&server))
+        .list(&EndpointListParams::default())
+        .next_page()
+        .await
+        .unwrap()
+        .unwrap();
+
+    assert_eq!(page.records[0].kind, EndpointKind::Training);
+    assert_eq!(
+        page.records[0].training_provider,
+        Some(RecipeTrainingProvider::Fireworks)
+    );
+    assert_eq!(page.records[1].training_provider, None);
 }
