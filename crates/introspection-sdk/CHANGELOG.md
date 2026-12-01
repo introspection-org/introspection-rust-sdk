@@ -1,5 +1,16 @@
 # Changelog
 
+## [0.59.0](https://github.com/introspection-org/introspection-rust-sdk/compare/v0.58.0...v0.59.0) (2026-12-01)
+
+
+### ⚠ BREAKING CHANGES
+
+* model an endpoint's training provider and the training kind ([#274](https://github.com/introspection-org/introspection-rust-sdk/issues/274))
+
+### Features
+
+* model an endpoint's training provider and the training kind ([#274](https://github.com/introspection-org/introspection-rust-sdk/issues/274)) ([5fe676b](https://github.com/introspection-org/introspection-rust-sdk/commit/5fe676b3b6b7ce2dcd8b21c99969242a3d70210f))
+
 ## [0.58.0](https://github.com/introspection-org/introspection-rust-sdk/compare/v0.57.0...v0.58.0) (2026-11-30)
 
 
