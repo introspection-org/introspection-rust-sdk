@@ -7,7 +7,8 @@ use std::time::Duration;
 
 use introspection_sdk::api::{HttpClient, HttpConfig};
 use introspection_sdk::{
-    EndpointKind, EndpointListParams, Endpoints, PaginationParams, RecipeTrainingProvider,
+    EndpointKind, EndpointListParams, Endpoints, InferenceBackend, InferenceStatus,
+    PaginationParams, RecipeTrainingProvider,
 };
 use serde_json::json;
 use uuid::Uuid;
@@ -192,4 +193,162 @@ async fn a_training_endpoint_names_its_kind_and_provider() {
         Some(RecipeTrainingProvider::Fireworks)
     );
     assert_eq!(page.records[1].training_provider, None);
+}
+
+fn inference_endpoint_json(status: &str) -> serde_json::Value {
+    let mut inference = endpoint_json();
+    inference["kind"] = json!("inference");
+    inference["name"] = json!("prompt-router-tuned");
+    inference["host"] = json!("model-abc123.api.baseten.co");
+    inference["metadata"] = json!({});
+    inference["headers"] = json!({"Authorization": "Api-Key ${BASETEN_API_KEY}"});
+    inference["header_names"] = json!(["Authorization"]);
+    inference["credential_refs"] = json!(["BASETEN_API_KEY"]);
+    inference["inference"] = json!({
+        "backend": "baseten",
+        "training_task_id": "01a232ce-ecfd-7686-a105-bdc2b67d9862",
+        "checkpoint": "bt://loops:qzkmg8q/sampler_weights/final",
+        "base_model": "zai-org/GLM-5.3-Flash",
+        "instance_type": "RTX-PRO-6000:8",
+        "min_replicas": 0,
+        "max_replicas": 1,
+        "hf_secret_name": null,
+        "hf_endpoint_id": "44444444-4444-4444-4444-444444444444",
+        "deploy_id": "33333333-3333-3333-3333-333333333333",
+        "status": status,
+        "failure_reason": null,
+        "base_url": "https://model-abc123.api.baseten.co/environments/production/sync/v1",
+        "model": "abc123",
+        "backend_ref": {"model_id": "abc123", "deployment_id": "dep1"},
+        "requested_at": "2026-12-01T00:00:00Z",
+        "updated_at": "2026-12-01T00:05:00Z",
+    });
+    inference
+}
+
+#[tokio::test]
+async fn an_inference_endpoint_reads_its_deployment() {
+    let server = MockServer::start().await;
+    Mock::given(method("GET"))
+        .and(path(format!("/v1/endpoints/{ENDPOINT_ID}")))
+        .respond_with(ResponseTemplate::new(200).set_body_json(inference_endpoint_json("active")))
+        .mount(&server)
+        .await;
+
+    let endpoint = Endpoints::new(build_http(&server))
+        .get(Uuid::parse_str(ENDPOINT_ID).unwrap(), None)
+        .await
+        .unwrap();
+
+    assert_eq!(endpoint.kind, EndpointKind::Inference);
+    let inference = endpoint
+        .inference
+        .expect("an inference endpoint has its deployment");
+    assert_eq!(inference.backend, InferenceBackend::Baseten);
+    assert_eq!(inference.status, InferenceStatus::Active);
+    assert_eq!(inference.model.as_deref(), Some("abc123"));
+    assert_eq!(inference.backend_ref["model_id"], "abc123");
+}
+
+#[test]
+fn an_inference_status_this_build_predates_still_decodes() {
+    let endpoint: introspection_sdk::Endpoint =
+        serde_json::from_value(inference_endpoint_json("draining")).unwrap();
+    assert_eq!(
+        endpoint.inference.unwrap().status,
+        InferenceStatus::Unknown(json!("draining"))
+    );
+}
+
+#[test]
+fn a_baseten_training_key_names_its_provider() {
+    let mut training = endpoint_json();
+    training["kind"] = json!("training");
+    training["training_provider"] = json!("baseten");
+    let endpoint: introspection_sdk::Endpoint = serde_json::from_value(training).unwrap();
+    assert_eq!(
+        endpoint.training_provider,
+        Some(RecipeTrainingProvider::Baseten)
+    );
+}
+
+#[cfg(feature = "authoring")]
+#[tokio::test]
+async fn creating_an_inference_endpoint_sends_its_deployment() {
+    use introspection_sdk::{EndpointCreateParams, EndpointInferenceSpec, Secret};
+    use wiremock::matchers::body_json;
+
+    let server = MockServer::start().await;
+    Mock::given(method("POST"))
+        .and(path("/v1/endpoints"))
+        .and(body_json(json!({
+            "name": "prompt-router-tuned",
+            "host": "api.baseten.co",
+            "kind": "inference",
+            "headers": {"Authorization": "Api-Key ${BASETEN_API_KEY}"},
+            "inference": {
+                "backend": "baseten",
+                "checkpoint": "bt://loops:qzkmg8q/sampler_weights/final",
+                "base_model": "zai-org/GLM-5.3-Flash",
+                "instance_type": "RTX-PRO-6000:8",
+                "min_replicas": 0,
+                "max_replicas": 1,
+                "hf_endpoint_id": "44444444-4444-4444-4444-444444444444",
+            },
+        })))
+        .respond_with(
+            ResponseTemplate::new(202).set_body_json(inference_endpoint_json("deploying")),
+        )
+        .mount(&server)
+        .await;
+
+    let mut params = EndpointCreateParams::new("prompt-router-tuned", "api.baseten.co");
+    params.kind = Some(EndpointKind::Inference);
+    params.headers.insert(
+        "Authorization".to_string(),
+        Secret::from("Api-Key ${BASETEN_API_KEY}"),
+    );
+    params.inference = Some(EndpointInferenceSpec::new(
+        InferenceBackend::Baseten,
+        "bt://loops:qzkmg8q/sampler_weights/final",
+        "zai-org/GLM-5.3-Flash",
+        "RTX-PRO-6000:8",
+    ));
+    if let Some(spec) = params.inference.as_mut() {
+        spec.hf_endpoint_id =
+            Some(Uuid::parse_str("44444444-4444-4444-4444-444444444444").unwrap());
+    }
+    let endpoint = Endpoints::new(build_http(&server))
+        .create(&params, None)
+        .await
+        .unwrap();
+
+    assert_eq!(
+        endpoint.inference.unwrap().status,
+        InferenceStatus::Deploying
+    );
+}
+
+#[cfg(feature = "authoring")]
+#[test]
+fn disabling_an_inference_endpoint_sends_only_enabled() {
+    use introspection_sdk::{EndpointInferenceReplicas, EndpointUpdateParams};
+
+    let params = EndpointUpdateParams {
+        inference: Some(EndpointInferenceReplicas {
+            enabled: Some(false),
+            ..Default::default()
+        }),
+        ..Default::default()
+    };
+    assert_eq!(
+        serde_json::to_value(&params).unwrap(),
+        json!({"inference": {"enabled": false}})
+    );
+    let endpoint: introspection_sdk::Endpoint =
+        serde_json::from_value(inference_endpoint_json("disabled")).unwrap();
+    assert_eq!(
+        endpoint.inference.unwrap().status,
+        InferenceStatus::Disabled
+    );
 }
