@@ -1053,6 +1053,7 @@ pub struct RecipeTrainingSpec {
 pub enum RecipeTrainingProvider {
     Fireworks,
     Tinker,
+    Baseten,
     /// A provider this SDK build does not know, as the server sent it.
     #[serde(untagged)]
     Unknown(serde_json::Value),
@@ -3884,7 +3885,8 @@ pub struct MemberUpdateParams {
 // ----- endpoints (CP) --------------------------------------------------------
 
 /// What an [`Endpoint`] binds: a model provider, a plain upstream API, an
-/// MCP server, or a training provider's key. `Other` keeps a binding readable
+/// MCP server, a training provider's key, or a trained checkpoint deployed
+/// for inference. `Other` keeps a binding readable
 /// when the CP reports a kind this SDK predates.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum EndpointKind {
@@ -3893,6 +3895,9 @@ pub enum EndpointKind {
     Mcp,
     /// Trains only; an `llm` endpoint on a training provider's host trains too.
     Training,
+    /// A training run's checkpoint, deployed on an inference backend; see
+    /// [`EndpointInference`].
+    Inference,
     /// Forward-compatible escape hatch.
     Other(String),
 }
@@ -3905,6 +3910,7 @@ impl EndpointKind {
             Self::Api => "api",
             Self::Mcp => "mcp",
             Self::Training => "training",
+            Self::Inference => "inference",
             Self::Other(s) => s,
         }
     }
@@ -3917,6 +3923,7 @@ impl From<&str> for EndpointKind {
             "api" => Self::Api,
             "mcp" => Self::Mcp,
             "training" => Self::Training,
+            "inference" => Self::Inference,
             other => Self::Other(other.to_string()),
         }
     }
@@ -4015,6 +4022,9 @@ pub struct Endpoint {
     /// for a host no training provider serves.
     #[serde(default)]
     pub training_provider: Option<RecipeTrainingProvider>,
+    /// A `kind: inference` endpoint's deployment; `None` for other kinds.
+    #[serde(default)]
+    pub inference: Option<EndpointInference>,
     pub created_by_member_id: Uuid,
     pub created_at: String,
     pub updated_at: String,
@@ -4045,6 +4055,82 @@ pub struct EndpointMcpCheck {
     /// Why the check failed or was skipped.
     #[serde(default)]
     pub error_message: Option<String>,
+}
+
+/// Where an inference endpoint's checkpoint is deployed.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum InferenceBackend {
+    Baseten,
+    /// Not implemented yet: a create answers 501 `inference_not_implemented`.
+    Fireworks,
+    /// Not implemented yet: a create answers 501 `inference_not_implemented`.
+    Kubernetes,
+    /// A backend this SDK build does not know, as the server sent it.
+    #[serde(untagged)]
+    Unknown(serde_json::Value),
+}
+
+/// Where an inference endpoint's deployment stands. The worker owns it past
+/// `deploying`; the endpoint binds into sessions only while `active`.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum InferenceStatus {
+    Deploying,
+    Active,
+    /// `failure_reason` says why; delete the endpoint to deploy again.
+    Failed,
+    /// Being undeployed; the endpoint goes once the backend has deleted the
+    /// model.
+    Deleting,
+    /// Scaled to no replicas on purpose: the deployment is kept and costs
+    /// nothing; enabling it scales it back up.
+    Disabled,
+    /// A status this SDK build does not know, as the server sent it.
+    #[serde(untagged)]
+    Unknown(serde_json::Value),
+}
+
+/// A `kind: inference` endpoint's deployment: what was asked for and the
+/// worker's progress on it.
+#[serde_with::skip_serializing_none]
+#[derive(Debug, Clone, Deserialize, Serialize)]
+pub struct EndpointInference {
+    pub backend: InferenceBackend,
+    /// The training run whose checkpoint it serves.
+    #[serde(default)]
+    pub training_task_id: Option<Uuid>,
+    /// The backend's checkpoint path, such as
+    /// `bt://loops:{run}/sampler_weights/final`.
+    pub checkpoint: String,
+    pub base_model: String,
+    /// The backend's name for the hardware, such as `RTX-PRO-6000:8`.
+    pub instance_type: String,
+    pub min_replicas: u32,
+    pub max_replicas: u32,
+    #[serde(default)]
+    pub hf_secret_name: Option<String>,
+    /// The project's Hugging Face key the deploy copies into the backend.
+    #[serde(default)]
+    pub hf_endpoint_id: Option<Uuid>,
+    /// Identifies one deploy; a worker's write lands only on its own.
+    pub deploy_id: Uuid,
+    pub status: InferenceStatus,
+    #[serde(default)]
+    pub failure_reason: Option<String>,
+    /// Where the deployed model answers (OpenAI-compatible); `None` until
+    /// `active`.
+    #[serde(default)]
+    pub base_url: Option<String>,
+    /// The `model` a request names on `base_url`; `None` until `active`.
+    #[serde(default)]
+    pub model: Option<String>,
+    /// The backend's own ids for the deployment, such as Baseten's
+    /// `model_id`.
+    #[serde(default)]
+    pub backend_ref: BTreeMap<String, String>,
+    pub requested_at: String,
+    pub updated_at: String,
 }
 
 /// Filters supported by `GET /v1/endpoints`.
@@ -4124,6 +4210,93 @@ pub struct EndpointCreateParams {
     /// with a stored `Authorization` header.
     #[serde(default)]
     pub authorized_application_id: Option<Uuid>,
+    /// What a `kind: inference` endpoint deploys. Its `host` is the backend's
+    /// API host and its `headers` the backend key's one credential
+    /// reference (Baseten: `Authorization: Api-Key ${NAME}`). The create
+    /// answers 202 with the endpoint `deploying`.
+    #[serde(default)]
+    pub inference: Option<EndpointInferenceSpec>,
+}
+
+/// What an inference endpoint deploys: a training run's checkpoint, on the
+/// backend's hardware.
+#[cfg(feature = "authoring")]
+#[serde_with::skip_serializing_none]
+#[derive(Debug, Clone, Deserialize, Serialize)]
+#[serde(deny_unknown_fields)]
+pub struct EndpointInferenceSpec {
+    pub backend: InferenceBackend,
+    /// The training run whose checkpoint it serves; shown and linked, not
+    /// read by the CP.
+    #[serde(default)]
+    pub training_task_id: Option<Uuid>,
+    /// The backend's checkpoint path.
+    pub checkpoint: String,
+    /// The checkpoint's base model.
+    pub base_model: String,
+    /// The backend's name for the hardware.
+    pub instance_type: String,
+    /// `0` lets an idle model scale to zero.
+    #[serde(default)]
+    pub min_replicas: u32,
+    #[serde(default = "one")]
+    pub max_replicas: u32,
+    /// Baseten: an existing workspace secret that supplies `HF_TOKEN` for the
+    /// base weights. Set this or `hf_endpoint_id`.
+    #[serde(default)]
+    pub hf_secret_name: Option<String>,
+    /// Baseten: the project's Hugging Face key (an endpoint on
+    /// `router.huggingface.co`). The deploy copies its token into the owner's
+    /// Baseten workspace as the secret Baseten downloads the base weights
+    /// with, since Baseten needs one even for public weights.
+    #[serde(default)]
+    pub hf_endpoint_id: Option<Uuid>,
+}
+
+#[cfg(feature = "authoring")]
+fn one() -> u32 {
+    1
+}
+
+#[cfg(feature = "authoring")]
+impl EndpointInferenceSpec {
+    /// A spec with zero to one replica. A Baseten deploy also names
+    /// `hf_endpoint_id` or `hf_secret_name`.
+    pub fn new(
+        backend: InferenceBackend,
+        checkpoint: impl Into<String>,
+        base_model: impl Into<String>,
+        instance_type: impl Into<String>,
+    ) -> Self {
+        Self {
+            backend,
+            training_task_id: None,
+            checkpoint: checkpoint.into(),
+            base_model: base_model.into(),
+            instance_type: instance_type.into(),
+            min_replicas: 0,
+            max_replicas: 1,
+            hf_secret_name: None,
+            hf_endpoint_id: None,
+        }
+    }
+}
+
+/// The part of an inference endpoint a PATCH may change, besides `name`:
+/// its replica range (both bounds together), and `enabled` (`false` scales a
+/// deployed endpoint to no replicas and keeps it; `true` scales a disabled
+/// one back up).
+#[cfg(feature = "authoring")]
+#[serde_with::skip_serializing_none]
+#[derive(Debug, Clone, Default, Deserialize, Serialize)]
+#[serde(deny_unknown_fields)]
+pub struct EndpointInferenceReplicas {
+    #[serde(default)]
+    pub min_replicas: Option<u32>,
+    #[serde(default)]
+    pub max_replicas: Option<u32>,
+    #[serde(default)]
+    pub enabled: Option<bool>,
 }
 
 #[cfg(feature = "authoring")]
@@ -4182,6 +4355,10 @@ pub struct EndpointUpdateParams {
     /// Re-run tool discovery on a `kind: mcp` endpoint as the calling member.
     #[serde(default)]
     pub mcp_check: Option<EndpointMcpCheckRequest>,
+    /// A `kind: inference` endpoint's new replica range; only `name` and this
+    /// may change on one.
+    #[serde(default)]
+    pub inference: Option<EndpointInferenceReplicas>,
 }
 
 /// Asks for a fresh MCP check. Carries nothing: the worker owns the result.
