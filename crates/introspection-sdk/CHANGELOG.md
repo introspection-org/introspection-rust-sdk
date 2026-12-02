@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.60.0](https://github.com/introspection-org/introspection-rust-sdk/compare/v0.59.0...v0.60.0) (2026-12-02)
+
+
+### Features
+
+* inference endpoints (kind inference) and Baseten as a training provider ([#276](https://github.com/introspection-org/introspection-rust-sdk/issues/276)) ([3e6e7c2](https://github.com/introspection-org/introspection-rust-sdk/commit/3e6e7c2aa9a5ee8d922d111f3ff075e0b598dbb0))
+
 ## [0.59.0](https://github.com/introspection-org/introspection-rust-sdk/compare/v0.58.0...v0.59.0) (2026-12-01)
 
 
