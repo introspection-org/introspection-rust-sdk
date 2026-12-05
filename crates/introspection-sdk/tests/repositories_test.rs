@@ -138,7 +138,10 @@ async fn get_scopes_the_read_to_the_project() {
 
     assert_eq!(repository.provider, RepositoryProvider::Introspection);
     assert_eq!(repository.default_branch, "trunk");
-    assert_eq!(repository.seed_template.as_deref(), Some("template-starter"));
+    assert_eq!(
+        repository.seed_template.as_deref(),
+        Some("template-starter")
+    );
     assert_eq!(
         repository.provisioning_status,
         RepositoryProvisioningStatus::Pending
