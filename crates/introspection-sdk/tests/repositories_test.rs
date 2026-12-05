@@ -120,7 +120,7 @@ async fn get_scopes_the_read_to_the_project() {
             "provider": "introspection",
             "default_branch": "trunk",
             "provisioning_status": "pending",
-            "seed_template": "pi-agent",
+            "seed_template": "template-starter",
             "created_at": "2026-09-01T00:00:00Z"
         })))
         .expect(1)
@@ -138,7 +138,10 @@ async fn get_scopes_the_read_to_the_project() {
 
     assert_eq!(repository.provider, RepositoryProvider::Introspection);
     assert_eq!(repository.default_branch, "trunk");
-    assert_eq!(repository.seed_template.as_deref(), Some("pi-agent"));
+    assert_eq!(
+        repository.seed_template.as_deref(),
+        Some("template-starter")
+    );
     assert_eq!(
         repository.provisioning_status,
         RepositoryProvisioningStatus::Pending
