@@ -544,7 +544,7 @@ pub async fn repository(w: &mut Walk) {
       "project_id": "[uuid]",
       "provider": "introspection",
       "provisioning_status": "pending",
-      "seed_template": "pi-agent",
+      "seed_template": "template-starter",
       "slug": "hello-mcp",
       "url": "[url]"
     }
