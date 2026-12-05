@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.60.1](https://github.com/introspection-org/introspection-rust-sdk/compare/v0.60.0...v0.60.1) (2026-12-05)
+
+
+### Bug Fixes
+
+* **walk:** expect the template-starter seed ([#278](https://github.com/introspection-org/introspection-rust-sdk/issues/278)) ([9450f8e](https://github.com/introspection-org/introspection-rust-sdk/commit/9450f8e155cc68b6142974810dc3a7c51d94e6bc))
+
 ## [0.60.0](https://github.com/introspection-org/introspection-rust-sdk/compare/v0.59.0...v0.60.0) (2026-12-02)
 
 
