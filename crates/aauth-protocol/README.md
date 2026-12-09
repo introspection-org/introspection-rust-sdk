@@ -8,7 +8,7 @@ This crate is the part of the protocol every role shares.
 
 | Module | What it does |
 | --- | --- |
-| `keys`, `jwk`, `jwt` | Ed25519 signing keys, public JWKs and RFC 7638 thumbprints, compact JWS |
+| `keys`, `jwk`, `jwt` | Ed25519 and ML-DSA-65 signing keys, public JWKs and RFC 7638 thumbprints, compact JWS |
 | `httpsig` | Sign a request, or verify one and learn which key signed it |
 | `token` | Mint tokens, or verify one against its issuer's keys and the request's signer |
 | `discovery` | Find an issuer's keys through its metadata document, over an HTTP client you choose |
@@ -83,7 +83,7 @@ The tests check this crate against [`@hellocoop/httpsig`](https://www.npmjs.com/
 
 The crate implements protocol draft `-11`.
 
-- **Algorithms:** signing is Ed25519; verification accepts Ed25519 and ES256.
+- **Algorithms:** signing is Ed25519 or ML-DSA-65; verification accepts Ed25519, ES256 and ML-DSA-65. ML-DSA-65 needs the `ml-dsa` feature (on by default), which builds AWS-LC from C sources.
 - **`Signature-Key` schemes:** `jwt`, `jwks_uri` and `hwk` are supported; `jkt-jwt` and `x509` are not.
 - **Revocation:** not checked.
 - **`@query`:** follows RFC 9421 and includes the leading `?`. `@hellocoop/httpsig` 2.6 leaves the `?` out, so the two disagree on any signed request that has a query string.

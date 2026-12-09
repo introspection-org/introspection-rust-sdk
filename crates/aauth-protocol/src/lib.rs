@@ -11,7 +11,7 @@
 //!
 //! | Module | What it does |
 //! | --- | --- |
-//! | [`keys`], [`jwk`], [`jwt`] | Ed25519 signing keys, public JWKs and RFC 7638 thumbprints, compact JWS |
+//! | [`keys`], [`jwk`], [`jwt`] | Ed25519 and ML-DSA-65 signing keys, public JWKs and RFC 7638 thumbprints, compact JWS |
 //! | [`httpsig`] | Sign a request; verify one and learn which key signed it |
 //! | [`token`] | Mint tokens; verify one against its issuer's keys and the request's signer |
 //! | [`discovery`] | Find an issuer's keys through its metadata document, over a [`discovery::Fetch`] you choose |
@@ -99,11 +99,13 @@
 //! - `client` (default): [`client`], and [`discovery::ReqwestFetch`]. Without
 //!   it the crate makes no network calls of its own and pulls in no HTTP
 //!   client or async runtime.
+//! - `ml-dsa` (default): ML-DSA-65 (FIPS 204) signing and verification,
+//!   through AWS-LC. Without it the crate is pure Rust.
 //!
 //! # Status
 //!
-//! This implements `-11` of the protocol draft. Signing is Ed25519;
-//! verification accepts Ed25519 and ES256. The `jwt`, `jwks_uri` and `hwk`
+//! This implements `-11` of the protocol draft. Signing is Ed25519 or
+//! ML-DSA-65; verification accepts Ed25519, ES256 and ML-DSA-65. The `jwt`, `jwks_uri` and `hwk`
 //! `Signature-Key` schemes are supported, `jkt-jwt` and `x509` are not, and
 //! revocation is not checked. Until 1.0 the API may change between minor
 //! versions.
