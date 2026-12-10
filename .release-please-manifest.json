@@ -1,4 +1,4 @@
 {
-  "crates/introspection-sdk": "0.60.1",
-  "crates/aauth-protocol": "0.56.0"
+  "crates/introspection-sdk": "0.61.0",
+  "crates/aauth-protocol": "0.57.0"
 }

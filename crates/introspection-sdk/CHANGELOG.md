@@ -1,5 +1,16 @@
 # Changelog
 
+## [0.61.0](https://github.com/introspection-org/introspection-rust-sdk/compare/v0.60.1...v0.61.0) (2026-12-10)
+
+
+### ⚠ BREAKING CHANGES
+
+* model the Workload Authorization Grant fields ([#281](https://github.com/introspection-org/introspection-rust-sdk/issues/281))
+
+### Features
+
+* model the Workload Authorization Grant fields ([#281](https://github.com/introspection-org/introspection-rust-sdk/issues/281)) ([2a1f4e4](https://github.com/introspection-org/introspection-rust-sdk/commit/2a1f4e4fef0f9186fef193591e90306a00525613))
+
 ## [0.60.1](https://github.com/introspection-org/introspection-rust-sdk/compare/v0.60.0...v0.60.1) (2026-12-05)
 
 
