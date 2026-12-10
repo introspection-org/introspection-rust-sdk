@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.57.0](https://github.com/introspection-org/introspection-rust-sdk/compare/aauth-protocol-v0.56.0...aauth-protocol-v0.57.0) (2026-12-10)
+
+
+### Features
+
+* **aauth-protocol:** read a Person Server's accept_signature_algs ([#283](https://github.com/introspection-org/introspection-rust-sdk/issues/283)) ([38f8ecc](https://github.com/introspection-org/introspection-rust-sdk/commit/38f8eccf765b81599185a75885ae247dc88b5b1b))
+
 ## [0.56.0](https://github.com/introspection-org/introspection-rust-sdk/compare/aauth-protocol-v0.55.1...aauth-protocol-v0.56.0) (2026-12-10)
 
 
