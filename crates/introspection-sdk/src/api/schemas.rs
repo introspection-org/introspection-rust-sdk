@@ -2640,6 +2640,9 @@ pub enum ConnectorAuthMode {
     /// AAuth (-11): the platform is the connector's Agent Provider and its
     /// egress signs for the session; approvals come from `person_server_url`.
     Aauth,
+    /// The runtime presents a Workload Authorization Grant at the provider's
+    /// authorization server.
+    WorkloadGrant,
     /// Forward-compatible escape hatch.
     Other(String),
 }
@@ -2655,6 +2658,7 @@ impl ConnectorAuthMode {
             Self::FederatedExchange => "federated_exchange",
             Self::PersonAuthorized => "person_authorized",
             Self::Aauth => "aauth",
+            Self::WorkloadGrant => "workload_grant",
             Self::Other(s) => s,
         }
     }
@@ -2670,6 +2674,7 @@ impl From<&str> for ConnectorAuthMode {
             "federated_exchange" => Self::FederatedExchange,
             "person_authorized" => Self::PersonAuthorized,
             "aauth" => Self::Aauth,
+            "workload_grant" => Self::WorkloadGrant,
             other => Self::Other(other.to_string()),
         }
     }
@@ -2906,6 +2911,10 @@ pub struct Connector {
     pub application_id: Option<Uuid>,
     #[serde(default)]
     pub assertion_audience: Option<String>,
+    /// The algorithm the connector's assertions are signed with (`ES256`,
+    /// `ES384`, `ES512` or `ML-DSA-65`).
+    #[serde(default)]
+    pub assertion_algorithm: Option<String>,
     #[serde(default)]
     pub webhook_url: Option<String>,
     pub status: ConnectorStatus,
@@ -3066,6 +3075,9 @@ pub struct ConnectorCreateParams {
     pub application_id: Option<Uuid>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub assertion_audience: Option<String>,
+    /// `ES256`, `ES384`, `ES512` or `ML-DSA-65`.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub assertion_algorithm: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub webhook_url: Option<String>,
     /// Cedar entities for the recipe's policies; see [`PolicyEntity`].
@@ -3110,6 +3122,7 @@ impl ConnectorCreateParams {
             person_server_url: None,
             application_id: None,
             assertion_audience: None,
+            assertion_algorithm: None,
             webhook_url: None,
             policy_entities: None,
         }
@@ -6178,6 +6191,16 @@ open_wire_enum! {
     }
 }
 
+/// Whether an Application's assertions carry a typed profile.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum AssertionProfile {
+    Typed,
+    /// A profile this SDK build does not know, as the server sent it.
+    #[serde(untagged)]
+    Unknown(serde_json::Value),
+}
+
 /// An OAuth client registered in a project.
 #[serde_with::skip_serializing_none]
 #[derive(Debug, Clone, Deserialize, Serialize)]
@@ -6206,6 +6229,9 @@ pub struct Application {
     #[serde(default)]
     pub revoked_at: Option<String>,
     pub created_by_member_id: Uuid,
+    /// `None` is the untyped (legacy) profile.
+    #[serde(default)]
+    pub assertion_profile: Option<AssertionProfile>,
 }
 
 /// Filters supported by `GET /v1/applications`.
@@ -6261,6 +6287,9 @@ pub struct ApplicationUpdateParams {
     pub allowed_scopes: Option<Vec<String>>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub agent_member_id: Option<Uuid>,
+    /// One-way opt-in: only [`AssertionProfile::Typed`] is accepted.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub assertion_profile: Option<AssertionProfile>,
 }
 
 open_wire_enum! {
@@ -6280,6 +6309,17 @@ open_wire_enum! {
         Active => "active",
         Failed => "failed",
     }
+}
+
+/// What an [`ApplicationIdp`] is trusted for: `wag` accepts Workload
+/// Authorization Grants; `None` is end-user federation.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum ApplicationIdpGrantProfile {
+    Wag,
+    /// A profile this SDK build does not know, as the server sent it.
+    #[serde(untagged)]
+    Unknown(serde_json::Value),
 }
 
 /// An identity provider brokered into an Application, whose users sign in as
@@ -6311,6 +6351,15 @@ pub struct ApplicationIdp {
     #[serde(default)]
     pub client_secret: Option<Secret>,
     pub is_active: bool,
+    /// `None` is end-user federation.
+    #[serde(default)]
+    pub grant_profile: Option<ApplicationIdpGrantProfile>,
+    #[serde(default)]
+    pub tenant_claim: Option<String>,
+    #[serde(default)]
+    pub tenant_value: Option<String>,
+    #[serde(default)]
+    pub required_claims: Option<BTreeMap<String, String>>,
 }
 
 /// Body of `POST /v1/applications/{id}/idps`.
@@ -6329,6 +6378,14 @@ pub struct ApplicationIdpCreateParams {
     pub scopes: Option<Vec<String>>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub audience_client_id: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub grant_profile: Option<ApplicationIdpGrantProfile>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub tenant_claim: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub tenant_value: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub required_claims: Option<BTreeMap<String, String>>,
 }
 
 open_wire_enum! {

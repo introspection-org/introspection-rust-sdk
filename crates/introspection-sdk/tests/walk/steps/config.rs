@@ -194,6 +194,7 @@ pub async fn connector(w: &mut Walk) {
                 person_server_url: None,
                 application_id: None,
                 assertion_audience: None,
+                assertion_algorithm: None,
                 webhook_url: None,
                 policy_entities: None,
             },
