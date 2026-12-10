@@ -74,6 +74,14 @@ impl SignatureKey {
             ),
             SignatureKey::Hwk => {
                 let jwk = key.public_jwk();
+                if jwk.kty == "AKP" {
+                    return Ok(format!(
+                        "{LABEL}=hwk;kty={};pub={};alg={}",
+                        quoted(&jwk.kty)?,
+                        quoted(jwk.pub_.as_deref().unwrap_or_default())?,
+                        quoted(jwk.alg.as_deref().unwrap_or_default())?
+                    ));
+                }
                 format!(
                     "{LABEL}=hwk;kty={};crv={};x={};alg={}",
                     quoted(&jwk.kty)?,
@@ -200,7 +208,8 @@ pub struct Incoming<'a> {
 }
 
 /// How [`verify`] judges a signature. The default is now, a 60-second
-/// window either way, and Ed25519 or ES256.
+/// window either way, and Ed25519, ES256 or, with the `ml-dsa` feature,
+/// ML-DSA-65.
 #[derive(Clone, Debug)]
 pub struct VerifyOptions {
     /// Seconds since the epoch.
@@ -220,7 +229,12 @@ impl Default for VerifyOptions {
             now: crate::now_unix(),
             max_clock_skew: 60,
             require_content_digest: false,
-            algorithms: vec![Algorithm::Ed25519, Algorithm::Es256],
+            algorithms: vec![
+                Algorithm::Ed25519,
+                Algorithm::Es256,
+                #[cfg(feature = "ml-dsa")]
+                Algorithm::MlDsa65,
+            ],
         }
     }
 }
@@ -276,6 +290,15 @@ impl Verified {
 }
 
 const REQUIRED_COMPONENTS: &[&str] = &["@method", "@authority", "@path", "signature-key"];
+
+/// The algorithm's name in RFC 9421's registry, which has no ML-DSA entry.
+fn registry_name(algorithm: Algorithm) -> Option<&'static str> {
+    match algorithm {
+        Algorithm::Ed25519 => Some("ed25519"),
+        Algorithm::Es256 => Some("ecdsa-p256-sha256"),
+        Algorithm::MlDsa65 => None,
+    }
+}
 
 fn invalid_input(detail: impl Into<String>) -> SignatureError {
     SignatureError::new("invalid_input", detail)
@@ -463,6 +486,7 @@ pub async fn verify(
                 y: param("y"),
                 n: param("n"),
                 e: param("e"),
+                pub_: param("pub"),
                 alg: param("alg"),
                 ..Default::default()
             };
@@ -491,11 +515,8 @@ pub async fn verify(
         .iter()
         .find_map(|(k, v)| (k == "alg").then_some(v))
     {
-        let expected = match algorithm {
-            Algorithm::Ed25519 => "ed25519",
-            Algorithm::Es256 => "ecdsa-p256-sha256",
-        };
-        if declared.as_text() != Some(expected) {
+        let expected = registry_name(algorithm);
+        if expected.is_none() || declared.as_text() != expected {
             return Err(invalid("the alg parameter disagrees with the key"));
         }
     }
@@ -739,9 +760,19 @@ mod tests {
 
     #[tokio::test]
     async fn an_hwk_signature_carries_its_own_key() {
-        let key = SigningKey::generate();
+        let keys = [
+            SigningKey::generate(),
+            #[cfg(feature = "ml-dsa")]
+            SigningKey::generate_ml_dsa_65(),
+        ];
+        for key in keys {
+            hwk_round_trips(&key).await;
+        }
+    }
+
+    async fn hwk_round_trips(key: &SigningKey) {
         let set = sign(
-            &key,
+            key,
             &SignatureKey::Hwk,
             &Outgoing {
                 method: "GET",

@@ -1,6 +1,7 @@
 //! Public JWKs: RFC 7638 thumbprints, algorithm determination by the `alg`
 //! member alone (draft-hardt-httpbis-signature-key §Algorithm Determination,
-//! RFC 9864), and signature verification for the algorithms AAuth uses.
+//! RFC 9864), and signature verification for the algorithms AAuth uses. An
+//! ML-DSA key is an `AKP` JWK (RFC 9964), whose `alg` names the parameter set.
 
 use base64::engine::general_purpose::URL_SAFE_NO_PAD;
 use base64::Engine;
@@ -12,7 +13,7 @@ use crate::error::{Error, Result};
 /// A public JWK. Private members are never read or written.
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Jwk {
-    /// Key type: `OKP`, `EC` or `RSA`.
+    /// Key type: `OKP`, `EC`, `RSA` or `AKP`.
     pub kty: String,
     /// Curve: `Ed25519` or `P-256`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -29,6 +30,9 @@ pub struct Jwk {
     /// An `RSA` key's exponent.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub e: Option<String>,
+    /// An `AKP` key's raw public key.
+    #[serde(default, rename = "pub", skip_serializing_if = "Option::is_none")]
+    pub pub_: Option<String>,
     /// The fully-specified algorithm the key signs with. Required to verify.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub alg: Option<String>,
@@ -55,6 +59,8 @@ pub enum Algorithm {
     Ed25519,
     /// ECDSA over P-256 with SHA-256.
     Es256,
+    /// ML-DSA-65 (FIPS 204), with the `ml-dsa` feature.
+    MlDsa65,
 }
 
 impl Algorithm {
@@ -63,6 +69,7 @@ impl Algorithm {
         match self {
             Algorithm::Ed25519 => "Ed25519",
             Algorithm::Es256 => "ES256",
+            Algorithm::MlDsa65 => "ML-DSA-65",
         }
     }
 
@@ -71,6 +78,8 @@ impl Algorithm {
         match name {
             "Ed25519" => Some(Algorithm::Ed25519),
             "ES256" => Some(Algorithm::Es256),
+            #[cfg(feature = "ml-dsa")]
+            "ML-DSA-65" => Some(Algorithm::MlDsa65),
             _ => None,
         }
     }
@@ -88,6 +97,7 @@ pub enum KeyProblem {
 
 impl Jwk {
     /// RFC 7638: the required members, lexicographically ordered, no whitespace.
+    /// An `AKP` key's are `alg`, `kty` and `pub` (RFC 9964).
     pub fn thumbprint(&self) -> Result<String> {
         let member = |v: &Option<String>, name: &str| {
             v.clone().ok_or_else(|| {
@@ -104,6 +114,9 @@ impl Jwk {
             }),
             "RSA" => serde_json::json!({
                 "e": member(&self.e, "e")?, "kty": "RSA", "n": member(&self.n, "n")?,
+            }),
+            "AKP" => serde_json::json!({
+                "alg": member(&self.alg, "alg")?, "kty": "AKP", "pub": member(&self.pub_, "pub")?,
             }),
             other => return Err(Error::Key(format!("unsupported key type: {other}"))),
         };
@@ -136,11 +149,12 @@ impl Jwk {
         }
         let algorithm = Algorithm::from_name(alg)
             .ok_or_else(|| KeyProblem::Unsupported(format!("unsupported algorithm {alg:?}")))?;
-        let (kty, crv, members): (&str, &str, &[&Option<String>]) = match algorithm {
-            Algorithm::Ed25519 => ("OKP", "Ed25519", &[&self.x]),
-            Algorithm::Es256 => ("EC", "P-256", &[&self.x, &self.y]),
+        let (kty, crv, members): (&str, Option<&str>, &[&Option<String>]) = match algorithm {
+            Algorithm::Ed25519 => ("OKP", Some("Ed25519"), &[&self.x]),
+            Algorithm::Es256 => ("EC", Some("P-256"), &[&self.x, &self.y]),
+            Algorithm::MlDsa65 => ("AKP", None, &[&self.pub_]),
         };
-        if self.kty != kty || self.crv.as_deref() != Some(crv) {
+        if self.kty != kty || self.crv.as_deref() != crv {
             return Err(KeyProblem::Invalid(format!(
                 "JWK kty/crv are inconsistent with alg {alg}"
             )));
@@ -187,6 +201,18 @@ impl Jwk {
                 };
                 key.verify(message, &signature).is_ok()
             }
+            #[cfg(feature = "ml-dsa")]
+            Algorithm::MlDsa65 => {
+                use aws_lc_rs::signature::{UnparsedPublicKey, ML_DSA_65};
+                let Some(public) = decode(&self.pub_) else {
+                    return false;
+                };
+                UnparsedPublicKey::new(&ML_DSA_65, public)
+                    .verify(message, signature)
+                    .is_ok()
+            }
+            #[cfg(not(feature = "ml-dsa"))]
+            Algorithm::MlDsa65 => false,
         }
     }
 
@@ -203,6 +229,7 @@ impl Jwk {
             "OKP" => &[("crv", &self.crv), ("x", &self.x)],
             "EC" => &[("crv", &self.crv), ("x", &self.x), ("y", &self.y)],
             "RSA" => &[("n", &self.n), ("e", &self.e)],
+            "AKP" => &[("pub", &self.pub_)],
             other => {
                 return Err(Error::Key(format!(
                     "cnf.jwk uses an unsupported key type: {other}"

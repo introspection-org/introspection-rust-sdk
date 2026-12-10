@@ -19,10 +19,13 @@ all-features = true
 rustdoc-args = ["--cfg", "docsrs"]
 
 [features]
-default = ["client"]
+default = ["client", "ml-dsa"]
 # The agent's HTTP side: discovery over reqwest, the Person Server client, and
 # the SSRF guard its HTTP client resolves through.
 client = ["dep:reqwest", "dep:ipnet", "dep:tokio"]
+# ML-DSA-65 (FIPS 204) signing and verification, through AWS-LC, which builds
+# C sources: without it the crate is pure Rust.
+ml-dsa = ["dep:aws-lc-rs"]
 
 [dependencies]
 async-trait = { workspace = true }
@@ -37,6 +40,7 @@ serde_json = { workspace = true }
 sha2 = { workspace = true }
 thiserror = { workspace = true }
 url = { workspace = true }
+aws-lc-rs = { workspace = true, optional = true }
 ipnet = { workspace = true, optional = true }
 reqwest = { workspace = true, optional = true }
 tokio = { workspace = true, optional = true, features = ["macros", "rt-multi-thread", "net", "io-util", "sync"] }
