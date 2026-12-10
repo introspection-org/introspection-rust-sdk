@@ -55,6 +55,21 @@ pub struct PersonServerMetadata {
     /// A display description.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub description: Option<String>,
+    /// The fully-specified JWS algorithms its verifier accepts, on tokens and
+    /// request signatures alike. A client may read it to choose an algorithm,
+    /// and must not require it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub accept_signature_algs: Option<Vec<String>>,
+}
+
+impl PersonServerMetadata {
+    /// Whether the Person Server says it accepts `algorithm`; `false` when it
+    /// publishes no list.
+    pub fn accepts(&self, algorithm: crate::jwk::Algorithm) -> bool {
+        self.accept_signature_algs
+            .as_deref()
+            .is_some_and(|algs| algs.iter().any(|a| a == algorithm.as_str()))
+    }
 }
 
 /// The part of any role's metadata document that key discovery reads.
@@ -73,4 +88,29 @@ pub struct KeyedMetadata {
     /// A display name.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub name: Option<String>,
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::jwk::Algorithm;
+
+    #[test]
+    fn a_person_server_accepts_only_what_it_lists() {
+        let listed: PersonServerMetadata = serde_json::from_value(serde_json::json!({
+            "issuer": "https://ps.example",
+            "auth_token_endpoint": "https://ps.example/token",
+            "accept_signature_algs": ["Ed25519", "ML-DSA-65"],
+        }))
+        .unwrap();
+        assert!(listed.accepts(Algorithm::MlDsa65));
+        assert!(!listed.accepts(Algorithm::Es256));
+
+        let unlisted: PersonServerMetadata = serde_json::from_value(serde_json::json!({
+            "issuer": "https://ps.example",
+            "auth_token_endpoint": "https://ps.example/token",
+        }))
+        .unwrap();
+        assert!(!unlisted.accepts(Algorithm::Ed25519));
+    }
 }
