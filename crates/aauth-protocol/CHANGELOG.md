@@ -1,5 +1,16 @@
 # Changelog
 
+## [0.56.0](https://github.com/introspection-org/introspection-rust-sdk/compare/aauth-protocol-v0.55.1...aauth-protocol-v0.56.0) (2026-12-10)
+
+
+### ⚠ BREAKING CHANGES
+
+* **aauth-protocol:** `Jwk` gains a public `pub_` field, so a struct literal without `..Default::default()` no longer compiles. `Algorithm` gains `MlDsa65`.
+
+### Features
+
+* **aauth-protocol:** sign and verify ML-DSA-65 ([#280](https://github.com/introspection-org/introspection-rust-sdk/issues/280)) ([21dd30b](https://github.com/introspection-org/introspection-rust-sdk/commit/21dd30bb2f5fe5c2b0fbaa9d8650581b3c167f0b))
+
 ## [0.55.1](https://github.com/introspection-org/introspection-rust-sdk/compare/aauth-protocol-v0.2.0...aauth-protocol-v0.55.1) (2026-11-20)
 
 
