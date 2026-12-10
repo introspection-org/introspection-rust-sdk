@@ -313,6 +313,7 @@ pub async fn application(w: &mut Walk) {
       "allowed_origins": [],
       "allowed_scopes": "[APPLICATION_SCOPES]",
       "application_type": "service_account",
+      "assertion_profile": "typed",
       "client_id": "[redacted]",
       "created_at": "[timestamp]",
       "created_by_member_id": "[uuid]",
