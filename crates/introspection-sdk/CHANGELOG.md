@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.61.1](https://github.com/introspection-org/introspection-rust-sdk/compare/v0.61.0...v0.61.1) (2026-12-11)
+
+
+### Bug Fixes
+
+* **walk:** wait for recipe validation before snapshotting ([#285](https://github.com/introspection-org/introspection-rust-sdk/issues/285)) ([c03be42](https://github.com/introspection-org/introspection-rust-sdk/commit/c03be428d4828b21b0de9ccc7610c355a5b1b8d0))
+
 ## [0.61.0](https://github.com/introspection-org/introspection-rust-sdk/compare/v0.60.1...v0.61.0) (2026-12-10)
 
 
