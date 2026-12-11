@@ -10,9 +10,10 @@ use introspection_sdk::{
     ApplicationUpdateParams, BranchesQuery, CommitsQuery, ContentsQuery, DisplayIdPrefixes,
     HostedRepositoryCreateParams, IntrospectionClient, PaginationParams, ProjectCreateParams,
     ProjectListParams, ProjectUpdateParams, Recipe, RecipeCreateParams, RecipeListParams,
-    RecipeUpdateParams, Repository, RepositoryAccessParams, RepositoryCreateParams,
-    RepositoryListParams, RepositoryMergeCreate, RepositoryProvisioningStatus, RuntimeCreateParams,
-    RuntimePeeringListParams, ServiceAccountTokenParams, TokenCreateParams,
+    RecipeUpdateParams, RecipeValidationStatus, Repository, RepositoryAccessParams,
+    RepositoryCreateParams, RepositoryListParams, RepositoryMergeCreate,
+    RepositoryProvisioningStatus, RuntimeCreateParams, RuntimePeeringListParams,
+    ServiceAccountTokenParams, TokenCreateParams,
 };
 use serde_json::json;
 use uuid::Uuid;
@@ -727,14 +728,19 @@ pub async fn recipe(w: &mut Walk) {
     let project = w.project_id();
     let head = repository_reads(w).await;
     let repository = set(&w.repository, "the repository").id;
-    // The push versioned the manifest's recipe at the pushed commit.
+    // The recipe row can appear before validation finishes.
     let versioned = settled(
         w.mode,
-        "push-versioned recipe",
+        "push-versioned recipe validation",
         Duration::from_secs(180),
         || recipes(&sa, project),
         || recipes(&quiet, project),
-        |rows: &Vec<Recipe>| rows.iter().any(|r| r.git_commit_sha == head),
+        |rows: &Vec<Recipe>| {
+            rows.iter()
+                .find(|recipe| recipe.git_commit_sha == head)
+                .and_then(|recipe| recipe.validation.as_ref())
+                .is_some_and(|validation| validation.status != RecipeValidationStatus::Pending)
+        },
     )
     .await;
     let recipe = versioned
