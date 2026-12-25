@@ -280,6 +280,35 @@ async fn authorize_sends_only_the_connector_when_given_nothing_else() {
     assert_eq!(minted.expires_in, 600);
 }
 
+#[test]
+fn a_website_sign_ins_fields_are_read() {
+    let app: introspection_sdk::ConnectorApp = serde_json::from_value(json!({
+        "slug": "example",
+        "name": "Example",
+        "signed_in_url": "https://example.test/home",
+        "sign_out_url": "https://example.test/logout",
+        "sessions_url": "https://example.test/sessions",
+        "sign_in_hosts": ["login.example.test"],
+        "domains": ["example.test"]
+    }))
+    .unwrap();
+    assert_eq!(
+        app.signed_in_url.as_deref(),
+        Some("https://example.test/home")
+    );
+    assert_eq!(app.sign_in_hosts.unwrap(), ["login.example.test"]);
+    assert_eq!(app.domains.unwrap(), ["example.test"]);
+
+    let browser: introspection_sdk::Browser = serde_json::from_value(json!({
+        "id": CONNECTOR_ID,
+        "live_view_url": "https://dp.test/login#ticket",
+        "expires_at": "2026-12-24T00:15:00Z"
+    }))
+    .unwrap();
+    assert_eq!(browser.live_view_url, "https://dp.test/login#ticket");
+    assert!(!format!("{browser:?}").contains("ticket"));
+}
+
 #[tokio::test]
 async fn pipedream_apps_and_progressive_scope_authorization() {
     let server = MockServer::start().await;
