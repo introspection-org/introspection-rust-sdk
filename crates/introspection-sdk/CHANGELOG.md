@@ -1,5 +1,16 @@
 # Changelog
 
+## [0.62.0](https://github.com/introspection-org/introspection-rust-sdk/compare/v0.61.1...v0.62.0) (2026-12-25)
+
+
+### ⚠ BREAKING CHANGES
+
+* model the website login fields ([#287](https://github.com/introspection-org/introspection-rust-sdk/issues/287))
+
+### Features
+
+* model the website login fields ([#287](https://github.com/introspection-org/introspection-rust-sdk/issues/287)) ([fbdc5bf](https://github.com/introspection-org/introspection-rust-sdk/commit/fbdc5bf5bc7aef2cf126f6b8320db5b1e7fae563))
+
 ## [0.61.1](https://github.com/introspection-org/introspection-rust-sdk/compare/v0.61.0...v0.61.1) (2026-12-11)
 
 
