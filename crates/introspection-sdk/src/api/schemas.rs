@@ -9391,6 +9391,224 @@ pub struct MetricsWindow {
     pub end: String,
 }
 
+// ----- trajectory-v1 (conversation export) ----------------------------------
+
+/// One tool invocation inside a [`TrajectoryAssistantRecord`].
+///
+/// `args` is a **JSON-encoded string**, not an object. That is the upstream
+/// trajectory-v1 contract rather than an oversight here: the encoded value is
+/// an object, and a malformed or scalar source value arrives as
+/// `{"_raw": ...}` so the evidence survives without breaking the schema.
+#[serde_with::skip_serializing_none]
+#[derive(Debug, Clone, Deserialize, Serialize)]
+pub struct TrajectoryToolCall {
+    /// Identifier linking this call to its [`TrajectoryRecord::Tool`] result.
+    pub id: String,
+    /// Tool/function name.
+    pub name: String,
+    /// JSON-encoded arguments object.
+    pub args: String,
+}
+
+/// Leading record identifying the session the trajectory came from.
+#[serde_with::skip_serializing_none]
+#[derive(Debug, Clone, Deserialize, Serialize)]
+pub struct TrajectoryMetaRecord {
+    /// Harness that produced the session, e.g. `"claude-code"`.
+    pub source: String,
+    #[serde(default)]
+    pub cwd: Option<String>,
+    #[serde(default)]
+    pub git_branch: Option<String>,
+    #[serde(default)]
+    pub model: Option<String>,
+}
+
+/// A user turn.
+#[serde_with::skip_serializing_none]
+#[derive(Debug, Clone, Deserialize, Serialize)]
+pub struct TrajectoryUserRecord {
+    pub content: String,
+    /// ISO-8601 timestamp.
+    pub timestamp: String,
+}
+
+/// Model reasoning, when the source exposed it.
+#[serde_with::skip_serializing_none]
+#[derive(Debug, Clone, Deserialize, Serialize)]
+pub struct TrajectoryReasoningRecord {
+    pub content: String,
+    /// ISO-8601 timestamp.
+    pub timestamp: String,
+}
+
+/// An assistant turn — prose, or tool calls, never both.
+///
+/// The two are distinguished by `content`: a prose record carries text and no
+/// `tool_calls`; a tool-call record carries `content: null`. That null is
+/// load-bearing and always present on the wire, so `content` is
+/// `Option<String>` rather than a skipped field.
+#[serde_with::skip_serializing_none]
+#[derive(Debug, Clone, Deserialize, Serialize)]
+pub struct TrajectoryAssistantRecord {
+    #[serialize_always]
+    pub content: Option<String>,
+    /// ISO-8601 timestamp.
+    pub timestamp: String,
+    /// Present only on a tool-call record, and then never empty.
+    #[serde(default)]
+    pub tool_calls: Option<Vec<TrajectoryToolCall>>,
+}
+
+/// A tool result, linked to its call by `tool_call_id`.
+#[serde_with::skip_serializing_none]
+#[derive(Debug, Clone, Deserialize, Serialize)]
+pub struct TrajectoryToolRecord {
+    pub tool_call_id: String,
+    pub content: String,
+    /// ISO-8601 timestamp.
+    pub timestamp: String,
+    /// Source-native success status; absent when the source exposes none.
+    #[serde(default)]
+    pub ok: Option<bool>,
+}
+
+/// One record in a trajectory-v1 export, discriminated by `role`.
+///
+/// Unlike [`Event`], this union has no `Unknown` tail: the record vocabulary
+/// is pinned by the `version=1` media-type parameter the client sends, and a
+/// server that does not implement that version answers `406` rather than
+/// returning a shape with new roles in it. A new role therefore arrives as a
+/// new version, not as an unrecognised variant.
+#[derive(Debug, Clone, Deserialize, Serialize)]
+#[serde(tag = "role", rename_all = "lowercase")]
+pub enum TrajectoryRecord {
+    Meta(TrajectoryMetaRecord),
+    User(TrajectoryUserRecord),
+    Reasoning(TrajectoryReasoningRecord),
+    Assistant(TrajectoryAssistantRecord),
+    Tool(TrajectoryToolRecord),
+}
+
+/// The trajectory-v1 wire shape: a non-empty top-level array of records.
+///
+/// A projection derived on read from the stored GenAI messages, not a second
+/// storage format — nothing accepts a trajectory as input, so there is no
+/// `TrajectoryCreate`.
+pub type Trajectory = Vec<TrajectoryRecord>;
+
+/// An optional expansion of an exported span. The JSON and JSON-lines
+/// exports take it; the server refuses it on the others.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize)]
+#[serde(rename_all = "snake_case")]
+#[non_exhaustive]
+pub enum ConversationExportInclude {
+    /// Put each annotated span's current state in its `annotation`.
+    Annotations,
+    /// With [`Self::Annotations`], fill that state's `comments`.
+    Comments,
+}
+
+impl ConversationExportInclude {
+    fn as_str(self) -> &'static str {
+        match self {
+            Self::Annotations => "annotations",
+            Self::Comments => "comments",
+        }
+    }
+}
+
+/// Query params for `GET /v1/conversations/{id}/export`.
+///
+/// The export is assembled server-side over the whole conversation, so there
+/// is no page bound here: every field but `direction` and `next` filters what
+/// gets assembled. Those two make the export resumable: an oldest-first export
+/// answers the cursor to resume after it, which
+/// [`Conversations::export_resumable`](crate::api::Conversations::export_resumable)
+/// returns.
+#[derive(Debug, Clone, Default, Serialize)]
+pub struct ConversationExportParams {
+    /// Agent selector: `"root"` for the depth-zero transcript, an exact agent
+    /// id for one invocation, or `None` for the complete conversation.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub agent: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub service_name: Option<String>,
+    /// One `gen_ai.operation.name` to keep; `operation_names` adds more, any
+    /// of which matches. Both go on the wire as the repeated `operation_name`
+    /// key through [`to_wire`](Self::to_wire), which the export reads use.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub operation_name: Option<String>,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub operation_names: Vec<String>,
+    /// Partition lookback bound in days (1-365).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub lookback_days: Option<u16>,
+    /// Lower bound on which records are assembled (ISO 8601).
+    ///
+    /// Named for the wire rather than carrying the ergonomic
+    /// `start`/`end`/`lookback` aliases the list params take, because this
+    /// route's relative window is the separate `lookback_days` integer.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub start_date: Option<String>,
+    /// Upper bound on which records are assembled (ISO 8601).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub end_date: Option<String>,
+    /// Span expansions, sent as a repeated `include`.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub include: Vec<ConversationExportInclude>,
+    /// Export order. [`SortDirection::Asc`] exports oldest-first, from the
+    /// conversation start (or after `next`) up to the latest item that existed
+    /// when the request began, and answers the cursor to resume after it.
+    /// Unset, a span export is newest-first. The trajectory formats export
+    /// oldest-first only, so the server answers `400` for
+    /// [`SortDirection::Desc`] with them or with `next`.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub direction: Option<SortDirection>,
+    /// Resume an oldest-first export after this cursor: an earlier export's
+    /// `X-Next-Cursor`, or the `next` of an oldest-first item read.
+    /// Implies `direction=asc`. The cursor is opaque: pass it back exactly as
+    /// it was received.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub next: Option<String>,
+}
+
+impl ConversationExportParams {
+    /// The lowered query exactly as it goes on the wire: `operation_name` is
+    /// repeated once per name, which a struct serialization cannot express
+    /// (two fields under one key would overwrite each other).
+    pub fn to_wire(&self) -> Vec<(String, String)> {
+        let mut query = Vec::new();
+        let mut push = |key: &str, value: Option<String>| {
+            if let Some(value) = value {
+                query.push((key.to_string(), value));
+            }
+        };
+        push("agent", self.agent.clone());
+        push("service_name", self.service_name.clone());
+        push("operation_name", self.operation_name.clone());
+        for name in &self.operation_names {
+            push("operation_name", Some(name.clone()));
+        }
+        push(
+            "lookback_days",
+            self.lookback_days.map(|days| days.to_string()),
+        );
+        push("start_date", self.start_date.clone());
+        push("end_date", self.end_date.clone());
+        for include in &self.include {
+            push("include", Some(include.as_str().to_string()));
+        }
+        push(
+            "direction",
+            self.direction
+                .map(|direction| direction.as_str().to_string()),
+        );
+        push("next", self.next.clone());
+        query
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -10505,223 +10723,5 @@ mod tests {
         });
         let record: TrajectoryRecord = serde_json::from_value(wire.clone()).unwrap();
         assert_eq!(serde_json::to_value(&record).unwrap(), wire);
-    }
-}
-
-// ----- trajectory-v1 (conversation export) ----------------------------------
-
-/// One tool invocation inside a [`TrajectoryAssistantRecord`].
-///
-/// `args` is a **JSON-encoded string**, not an object. That is the upstream
-/// trajectory-v1 contract rather than an oversight here: the encoded value is
-/// an object, and a malformed or scalar source value arrives as
-/// `{"_raw": ...}` so the evidence survives without breaking the schema.
-#[serde_with::skip_serializing_none]
-#[derive(Debug, Clone, Deserialize, Serialize)]
-pub struct TrajectoryToolCall {
-    /// Identifier linking this call to its [`TrajectoryRecord::Tool`] result.
-    pub id: String,
-    /// Tool/function name.
-    pub name: String,
-    /// JSON-encoded arguments object.
-    pub args: String,
-}
-
-/// Leading record identifying the session the trajectory came from.
-#[serde_with::skip_serializing_none]
-#[derive(Debug, Clone, Deserialize, Serialize)]
-pub struct TrajectoryMetaRecord {
-    /// Harness that produced the session, e.g. `"claude-code"`.
-    pub source: String,
-    #[serde(default)]
-    pub cwd: Option<String>,
-    #[serde(default)]
-    pub git_branch: Option<String>,
-    #[serde(default)]
-    pub model: Option<String>,
-}
-
-/// A user turn.
-#[serde_with::skip_serializing_none]
-#[derive(Debug, Clone, Deserialize, Serialize)]
-pub struct TrajectoryUserRecord {
-    pub content: String,
-    /// ISO-8601 timestamp.
-    pub timestamp: String,
-}
-
-/// Model reasoning, when the source exposed it.
-#[serde_with::skip_serializing_none]
-#[derive(Debug, Clone, Deserialize, Serialize)]
-pub struct TrajectoryReasoningRecord {
-    pub content: String,
-    /// ISO-8601 timestamp.
-    pub timestamp: String,
-}
-
-/// An assistant turn — prose, or tool calls, never both.
-///
-/// The two are distinguished by `content`: a prose record carries text and no
-/// `tool_calls`; a tool-call record carries `content: null`. That null is
-/// load-bearing and always present on the wire, so `content` is
-/// `Option<String>` rather than a skipped field.
-#[serde_with::skip_serializing_none]
-#[derive(Debug, Clone, Deserialize, Serialize)]
-pub struct TrajectoryAssistantRecord {
-    #[serialize_always]
-    pub content: Option<String>,
-    /// ISO-8601 timestamp.
-    pub timestamp: String,
-    /// Present only on a tool-call record, and then never empty.
-    #[serde(default)]
-    pub tool_calls: Option<Vec<TrajectoryToolCall>>,
-}
-
-/// A tool result, linked to its call by `tool_call_id`.
-#[serde_with::skip_serializing_none]
-#[derive(Debug, Clone, Deserialize, Serialize)]
-pub struct TrajectoryToolRecord {
-    pub tool_call_id: String,
-    pub content: String,
-    /// ISO-8601 timestamp.
-    pub timestamp: String,
-    /// Source-native success status; absent when the source exposes none.
-    #[serde(default)]
-    pub ok: Option<bool>,
-}
-
-/// One record in a trajectory-v1 export, discriminated by `role`.
-///
-/// Unlike [`Event`], this union has no `Unknown` tail: the record vocabulary
-/// is pinned by the `version=1` media-type parameter the client sends, and a
-/// server that does not implement that version answers `406` rather than
-/// returning a shape with new roles in it. A new role therefore arrives as a
-/// new version, not as an unrecognised variant.
-#[derive(Debug, Clone, Deserialize, Serialize)]
-#[serde(tag = "role", rename_all = "lowercase")]
-pub enum TrajectoryRecord {
-    Meta(TrajectoryMetaRecord),
-    User(TrajectoryUserRecord),
-    Reasoning(TrajectoryReasoningRecord),
-    Assistant(TrajectoryAssistantRecord),
-    Tool(TrajectoryToolRecord),
-}
-
-/// The trajectory-v1 wire shape: a non-empty top-level array of records.
-///
-/// A projection derived on read from the stored GenAI messages, not a second
-/// storage format — nothing accepts a trajectory as input, so there is no
-/// `TrajectoryCreate`.
-pub type Trajectory = Vec<TrajectoryRecord>;
-
-/// An optional expansion of an exported span. The JSON and JSON-lines
-/// exports take it; the server refuses it on the others.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize)]
-#[serde(rename_all = "snake_case")]
-#[non_exhaustive]
-pub enum ConversationExportInclude {
-    /// Put each annotated span's current state in its `annotation`.
-    Annotations,
-    /// With [`Self::Annotations`], fill that state's `comments`.
-    Comments,
-}
-
-impl ConversationExportInclude {
-    fn as_str(self) -> &'static str {
-        match self {
-            Self::Annotations => "annotations",
-            Self::Comments => "comments",
-        }
-    }
-}
-
-/// Query params for `GET /v1/conversations/{id}/export`.
-///
-/// The export is assembled server-side over the whole conversation, so there
-/// is no page bound here: every field but `direction` and `next` filters what
-/// gets assembled. Those two make the export resumable: an oldest-first export
-/// answers the cursor to resume after it, which
-/// [`Conversations::export_resumable`](crate::api::Conversations::export_resumable)
-/// returns.
-#[derive(Debug, Clone, Default, Serialize)]
-pub struct ConversationExportParams {
-    /// Agent selector: `"root"` for the depth-zero transcript, an exact agent
-    /// id for one invocation, or `None` for the complete conversation.
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub agent: Option<String>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub service_name: Option<String>,
-    /// One `gen_ai.operation.name` to keep; `operation_names` adds more, any
-    /// of which matches. Both go on the wire as the repeated `operation_name`
-    /// key through [`to_wire`](Self::to_wire), which the export reads use.
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub operation_name: Option<String>,
-    #[serde(skip_serializing_if = "Vec::is_empty")]
-    pub operation_names: Vec<String>,
-    /// Partition lookback bound in days (1-365).
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub lookback_days: Option<u16>,
-    /// Lower bound on which records are assembled (ISO 8601).
-    ///
-    /// Named for the wire rather than carrying the ergonomic
-    /// `start`/`end`/`lookback` aliases the list params take, because this
-    /// route's relative window is the separate `lookback_days` integer.
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub start_date: Option<String>,
-    /// Upper bound on which records are assembled (ISO 8601).
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub end_date: Option<String>,
-    /// Span expansions, sent as a repeated `include`.
-    #[serde(skip_serializing_if = "Vec::is_empty")]
-    pub include: Vec<ConversationExportInclude>,
-    /// Export order. [`SortDirection::Asc`] exports oldest-first, from the
-    /// conversation start (or after `next`) up to the latest item that existed
-    /// when the request began, and answers the cursor to resume after it.
-    /// Unset, a span export is newest-first. The trajectory formats export
-    /// oldest-first only, so the server answers `400` for
-    /// [`SortDirection::Desc`] with them or with `next`.
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub direction: Option<SortDirection>,
-    /// Resume an oldest-first export after this cursor: an earlier export's
-    /// `X-Next-Cursor`, or the `next` of an oldest-first item read.
-    /// Implies `direction=asc`. The cursor is opaque: pass it back exactly as
-    /// it was received.
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub next: Option<String>,
-}
-
-impl ConversationExportParams {
-    /// The lowered query exactly as it goes on the wire: `operation_name` is
-    /// repeated once per name, which a struct serialization cannot express
-    /// (two fields under one key would overwrite each other).
-    pub fn to_wire(&self) -> Vec<(String, String)> {
-        let mut query = Vec::new();
-        let mut push = |key: &str, value: Option<String>| {
-            if let Some(value) = value {
-                query.push((key.to_string(), value));
-            }
-        };
-        push("agent", self.agent.clone());
-        push("service_name", self.service_name.clone());
-        push("operation_name", self.operation_name.clone());
-        for name in &self.operation_names {
-            push("operation_name", Some(name.clone()));
-        }
-        push(
-            "lookback_days",
-            self.lookback_days.map(|days| days.to_string()),
-        );
-        push("start_date", self.start_date.clone());
-        push("end_date", self.end_date.clone());
-        for include in &self.include {
-            push("include", Some(include.as_str().to_string()));
-        }
-        push(
-            "direction",
-            self.direction
-                .map(|direction| direction.as_str().to_string()),
-        );
-        push("next", self.next.clone());
-        query
     }
 }

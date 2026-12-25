@@ -69,6 +69,14 @@ impl TryFrom<String> for JsonPointer {
     }
 }
 
+impl std::str::FromStr for JsonPointer {
+    type Err = InvalidJsonPointer;
+
+    fn from_str(s: &str) -> Result<Self, Self::Err> {
+        Self::try_from(s.to_owned())
+    }
+}
+
 impl TryFrom<&str> for JsonPointer {
     type Error = InvalidJsonPointer;
 
