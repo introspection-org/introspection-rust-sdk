@@ -4026,6 +4026,13 @@ pub struct EndpointMetadata {
     pub other: BTreeMap<String, serde_json::Value>,
 }
 
+/// The browser a `kind: browser` endpoint chooses.
+#[derive(Debug, Clone, PartialEq, Eq, Deserialize, Serialize)]
+pub struct EndpointBrowser {
+    /// `introspection`, `browserbase` or `kernel`.
+    pub provider: String,
+}
+
 /// An endpoint binding (`/v1/endpoints`): a host the project's agents reach,
 /// with the headers or identity the platform attaches on the way.
 ///
@@ -4081,6 +4088,9 @@ pub struct Endpoint {
     /// A `kind: inference` endpoint's deployment; `None` for other kinds.
     #[serde(default)]
     pub inference: Option<EndpointInference>,
+    /// The browser a `kind: browser` endpoint chooses; `None` for other kinds.
+    #[serde(default)]
+    pub browser: Option<EndpointBrowser>,
     pub created_by_member_id: Uuid,
     pub created_at: String,
     pub updated_at: String,

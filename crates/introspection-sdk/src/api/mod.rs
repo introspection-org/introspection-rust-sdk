@@ -239,7 +239,7 @@ pub use schemas::{
     ConversationListParams, ConversationMetrics, ConversationOwner, ConversationRecipe,
     ConversationResolution, ConversationRuntime, ConversationSentiment, ConversationStatus,
     ConversationUsage, Credential, CredentialCreateParams, CredentialUpdateParams,
-    CustomerMemberCreate, DataPlaneToken, Dimension, DisplayIdPrefixes, Endpoint,
+    CustomerMemberCreate, DataPlaneToken, Dimension, DisplayIdPrefixes, Endpoint, EndpointBrowser,
     EndpointInference, EndpointKind, EndpointListParams, EndpointMcpCheck, EndpointMetadata,
     EnqueuedConversation, EntityUid, Event, EventListParams, Experiment, ExperimentGoal,
     ExperimentGoalComponent, ExperimentGoalDirection, ExperimentGoalGuard, ExperimentListParams,
