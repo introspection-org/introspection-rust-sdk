@@ -225,7 +225,7 @@ pub use schemas::{
     ApplicationIdpCreateParams, ApplicationIdpGrantProfile, ApplicationIdpProvider,
     ApplicationIdpStatus, ApplicationKey, ApplicationListParams, ApplicationSecret,
     ApplicationSecretCreateParams, ApplicationSecretStatus, ApplicationType,
-    ApplicationUpdateParams, Arm, AssertionProfile, BranchesQuery, BusinessMemberCreate,
+    ApplicationUpdateParams, Arm, AssertionProfile, BranchesQuery, Browser, BusinessMemberCreate,
     ClientRegistrationMethod, ClusteringRunEvent, ClusteringRunPayload, CommitsQuery, ConnectPage,
     ConnectionAuthorizationPending, ConnectionBrokerSubjectType, ConnectionMissionConstraints,
     ConnectionOwner, ConnectionStatus, ConnectionSubjectType, ConnectionToken,

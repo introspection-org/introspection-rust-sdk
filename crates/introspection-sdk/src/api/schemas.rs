@@ -409,6 +409,9 @@ pub struct Task {
     /// `key:value` grouping tags stamped on this task.
     #[serde(default)]
     pub tags: Vec<String>,
+    /// The agent's task that started this one, for a `browser` task.
+    #[serde(default)]
+    pub parent_task_id: Option<Uuid>,
 }
 
 fn default_task_status() -> TaskStatus {
@@ -631,11 +634,35 @@ pub struct TaskRun {
     pub updated_at: Option<String>,
 }
 
+/// A browser opened for one person to sign in to a website with.
+#[derive(Clone, Deserialize, Serialize)]
+pub struct Browser {
+    pub id: Uuid,
+    /// A page to show that person in a frame. Whoever holds the URL can use
+    /// the browser: give it to them alone, and keep it out of logs.
+    pub live_view_url: String,
+    /// When the page stops opening.
+    pub expires_at: String,
+}
+
+impl std::fmt::Debug for Browser {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("Browser")
+            .field("id", &self.id)
+            .field("live_view_url", &"[redacted]")
+            .field("expires_at", &self.expires_at)
+            .finish()
+    }
+}
+
 #[serde_with::skip_serializing_none]
 #[derive(Debug, Clone, Deserialize, Serialize)]
 pub struct TaskCreateResponse {
     pub task: Task,
     pub run: TaskRun,
+    /// The page to sign in on, for a website sign-in alone.
+    #[serde(default)]
+    pub browser: Option<Browser>,
 }
 
 #[serde_with::skip_serializing_none]
@@ -3343,6 +3370,22 @@ pub struct ConnectorApp {
     /// knows it.
     #[serde(default)]
     pub docs_url: Option<String>,
+    /// Where a known website lands someone once they have signed in.
+    #[serde(default)]
+    pub signed_in_url: Option<String>,
+    /// Opening it ends a session on a known website.
+    #[serde(default)]
+    pub sign_out_url: Option<String>,
+    /// Where someone sees and ends their sessions on a known website.
+    #[serde(default)]
+    pub sessions_url: Option<String>,
+    /// Other hosts a known website's sign-in opens; a connector's
+    /// `metadata.sign_in_hosts` replaces them.
+    #[serde(default)]
+    pub sign_in_hosts: Option<Vec<String>>,
+    /// The sites one sign-in to a known website covers, subdomains included.
+    #[serde(default)]
+    pub domains: Option<Vec<String>>,
 }
 
 /// `POST /v1/connectors/discover-oauth` body.
